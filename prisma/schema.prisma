@@ -1,0 +1,174 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String   @id @default(uuid())
+  name          String
+  email         String   @unique
+  phone         String?
+  password_hash String
+  role          Role     @default(BUYER)
+  is_verified   Boolean  @default(false)
+  created_at    DateTime @default(now())
+
+  listings      Listing[]
+  orders_bought Order[]   @relation("BuyerOrders")
+  orders_sold   Order[]   @relation("SellerOrders")
+  wallet        Wallet?
+  messages      Message[]
+  reviews       Review[]
+  notifications Notification[]
+  disputes      Dispute[]
+}
+
+enum Role {
+  BUYER
+  SELLER
+  UNIVERSAL
+  ADMIN
+}
+
+model Listing {
+  id          String   @id @default(uuid())
+  seller_id   String
+  title       String
+  description String
+  price       Float
+  category_id String
+  rating_avg  Float    @default(0)
+  status      ListingStatus @default(ACTIVE)
+  created_at  DateTime @default(now())
+
+  seller      User     @relation(fields: [seller_id], references: [id])
+  orders      Order[]
+  category    Category @relation(fields: [category_id], references: [id])
+}
+
+enum ListingStatus {
+  ACTIVE
+  INACTIVE
+}
+
+model Category {
+  id       String    @id @default(uuid())
+  name     String    @unique
+  listings Listing[]
+}
+
+model Order {
+  id                String      @id @default(uuid())
+  buyer_id          String
+  seller_id         String
+  listing_id        String
+  amount            Float
+  status            OrderStatus @default(PENDING)
+  delivery_deadline DateTime?
+  created_at        DateTime    @default(now())
+
+  buyer    User     @relation("BuyerOrders", fields: [buyer_id], references: [id])
+  seller   User     @relation("SellerOrders", fields: [seller_id], references: [id])
+  listing  Listing  @relation(fields: [listing_id], references: [id])
+  payment  Payment?
+  messages Message[]
+  review   Review?
+  dispute  Dispute?
+}
+
+enum OrderStatus {
+  PENDING
+  PAID
+  IN_PROGRESS
+  DELIVERED
+  COMPLETED
+  CANCELLED
+  DISPUTED
+}
+
+model Payment {
+  id              String        @id @default(uuid())
+  order_id        String        @unique
+  user_id         String
+  amount          Float
+  platform_fee    Float
+  seller_amount   Float
+  status          PaymentStatus @default(PENDING)
+  transaction_ref String?
+  created_at      DateTime      @default(now())
+
+  order Order @relation(fields: [order_id], references: [id])
+}
+
+enum PaymentStatus {
+  PENDING
+  HELD
+  RELEASED
+  REFUNDED
+}
+
+model Wallet {
+  id             String @id @default(uuid())
+  user_id        String @unique
+  balance        Float  @default(0)
+  locked_balance Float  @default(0)
+
+  user User @relation(fields: [user_id], references: [id])
+}
+
+model Message {
+  id         String   @id @default(uuid())
+  order_id   String
+  sender_id  String
+  message    String
+  file_url   String?
+  created_at DateTime @default(now())
+
+  order  Order @relation(fields: [order_id], references: [id])
+  sender User  @relation(fields: [sender_id], references: [id])
+}
+
+model Review {
+  id          String   @id @default(uuid())
+  order_id    String   @unique
+  reviewer_id String
+  rating      Int
+  comment     String?
+  created_at  DateTime @default(now())
+
+  order    Order @relation(fields: [order_id], references: [id])
+  reviewer User  @relation(fields: [reviewer_id], references: [id])
+}
+
+model Dispute {
+  id              String        @id @default(uuid())
+  order_id        String        @unique
+  raised_by       String
+  reason          String
+  status          DisputeStatus @default(OPEN)
+  resolution_note String?
+
+  order     Order @relation(fields: [order_id], references: [id])
+  raisedBy  User  @relation(fields: [raised_by], references: [id])
+}
+
+enum DisputeStatus {
+  OPEN
+  RESOLVED
+  REJECTED
+}
+
+model Notification {
+  id         String   @id @default(uuid())
+  user_id    String
+  type       String
+  message    String
+  is_read    Boolean  @default(false)
+  created_at DateTime @default(now())
+
+  user User @relation(fields: [user_id], references: [id])
+}
